@@ -116,8 +116,8 @@ Acceptance checks:
 
 1. The serial log starts with `energydisplay firmware starting; build_id=...`, matching the build ID printed by `just flash`, and reaches `display: empty dashboard rendered` without a panic.
 2. Wi-Fi reports `wifi: connected`, followed by `network: DHCP address ...`.
-3. MQTT reports a TCP connection, eight persistent live subscriptions, a retained daily-summary restore, and `mqtt: requested unsubscription from energy/daylysummary` before hourly publication is enabled.
-4. Published telemetry produces `display: dashboard updated` and appears in the corresponding dashboard fields; when the UTC hour changes, the current hourly summary is republished retained on `energy/daylysummary`.
+3. MQTT reports a TCP connection, eight persistent live subscriptions, a retained daily-summary restore, and `mqtt: requested unsubscription from energy/dailysummary` before hourly publication is enabled.
+4. Published telemetry produces `display: dashboard updated` and appears in the corresponding dashboard fields; when the UTC hour changes, the current hourly summary is republished retained on `energy/dailysummary`.
 5. Disconnecting the access point produces Wi-Fi/network/MQTT failure logs while the last dashboard frame remains visible; restoring it reconnects and resubscribes.
 6. Repeating Wi-Fi disconnect/reconnect cycles returns `wifi: driver heap after disconnect` to a stable baseline and never reports an allocation failure.
 7. The complete outer border is visible and stable, and `heartbeat: dashboard displayed` continues every five seconds.

@@ -20,7 +20,7 @@ pub const OUTDOOR_SENSOR_TOPIC: &str = "home/zigbee/BuitenSensor";
 pub const SOLAR_TOPIC: &str = "energy/solar";
 pub const GARAGE_SOLAR_TOPIC: &str = "energy/solar_garage";
 pub const GRID_TOPIC: &str = "energy/p1/state";
-pub const SUMMARY_TOPIC: &str = "energy/daylysummary";
+pub const SUMMARY_TOPIC: &str = "energy/dailysummary";
 
 pub const LIVE_SUBSCRIPTIONS: [&str; 8] = [
     SOLAR_TOPIC,
