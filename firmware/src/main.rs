@@ -43,7 +43,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 // socket set in stable static storage outside the protected main-stack region.
 #[ram(reclaimed)]
 static mut NETWORK_RESOURCES: MaybeUninit<StackResources<6>> = MaybeUninit::uninit();
-static MQTT_BUFFERS: StaticCell<mqtt::Buffers> = StaticCell::new();
+static mut MQTT_BUFFERS: MaybeUninit<mqtt::Buffers> = MaybeUninit::uninit();
 static STRUCTURED_LOG_BUFFERS: StaticCell<structured_log::Buffers> = StaticCell::new();
 #[ram(reclaimed)]
 static mut OTA_BUFFERS: MaybeUninit<ota::Buffers> = MaybeUninit::uninit();
@@ -62,9 +62,9 @@ async fn main(spawner: Spawner) -> ! {
     #[cfg(feature = "debug")]
     info!("DEBUG ENABLED!");
 
-    // The closed-source Wi-Fi driver requires a heap for packet copies and internal state.
-    // Application code and rendering use fixed-capacity storage exclusively.
+    // Wi-Fi and MbedTLS share the C allocator; rendering uses fixed-capacity storage.
     esp_alloc::heap_allocator!(#[ram(reclaimed)] size: board::RADIO_HEAP_SIZE);
+    esp_alloc::heap_allocator!(size: board::TLS_HEAP_SIZE);
 
     let timer_group = TimerGroup::new(peripherals.TIMG0);
     let mut watchdog = timer_group.wdt;
@@ -193,7 +193,12 @@ async fn main(spawner: Spawner) -> ! {
         let storage = core::ptr::addr_of_mut!(NETWORK_RESOURCES);
         (*storage).write(StackResources::new())
     };
-    let mqtt_buffers = MQTT_BUFFERS.init(mqtt::Buffers::new());
+    // SAFETY: `main` initializes this uninitialized static exactly once and
+    // the MQTT task owns it for the rest of the program.
+    let mqtt_buffers = unsafe {
+        let storage = core::ptr::addr_of_mut!(MQTT_BUFFERS);
+        (*storage).write(mqtt::Buffers::new())
+    };
     let structured_log_buffers = STRUCTURED_LOG_BUFFERS.init(structured_log::Buffers::new());
     structured_log_buffers.initialize();
     // SAFETY: `main` initializes this uninitialized static exactly once and

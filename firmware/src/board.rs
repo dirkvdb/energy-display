@@ -16,10 +16,9 @@ pub const DISPLAY_TE_GPIO: u8 = 6;
 pub const BOOT_BUTTON_GPIO: u8 = 0;
 pub const KEY_BUTTON_GPIO: u8 = 18;
 
-/// Reclaimed internal RAM reserved exclusively for the closed-source Wi-Fi driver.
-///
-/// Application tasks and the renderer use static or fixed-capacity storage. The vendor driver
-/// still requires bounded dynamic RX/TX packet copies and opaque connection-state allocations.
+/// Reclaimed internal RAM shared by the Wi-Fi driver and MbedTLS.
 pub const RADIO_HEAP_SIZE: usize = 64 * 1024;
+/// Additional internal heap capacity for TLS record and handshake state.
+pub const TLS_HEAP_SIZE: usize = 32 * 1024;
 
 pub const HEARTBEAT_INTERVAL_SECS: u64 = 5;

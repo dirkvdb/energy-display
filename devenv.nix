@@ -38,16 +38,28 @@ in
 {
   packages = with pkgs; [
     SDL2
+    cmake
+    dbus
     espflash
     espup
     git
+    gtk4
+    libadwaita
+    libdrm
+    libgbm
+    libva
+    libxkbcommon
+    llvmPackages.clang
     iproute2
     iptables
     just
     material-design-icons
+    nasm
     pkg-config
     python3
     rustup
+    vulkan-loader
+    wayland
   ];
 
   # Keep all mutable Rust/ESP tooling inside devenv's ignored project state.
@@ -62,7 +74,14 @@ in
   env.ESPUP_TOOLCHAIN_VERSION = espToolchainVersion;
   env.BITTER_BLACK_FONT = bitterBlackSubset;
   env.MATERIAL_DESIGN_ICONS_FONT = materialDesignIconsSubset;
-  env.LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [ pkgs.SDL2 ];
+  env."BINDGEN_EXTRA_CLANG_ARGS_${builtins.replaceStrings [ "-" ] [ "_" ] pkgs.stdenv.hostPlatform.config}" =
+    "--target=${pkgs.stdenv.hostPlatform.config} -isystem ${pkgs.glibc.dev}/include";
+  env.LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
+    pkgs.SDL2
+    pkgs.stdenv.cc.cc.lib
+    pkgs.vulkan-loader
+    pkgs.zlib
+  ];
 
   enterShell = ''
     mkdir -p "$DEVENV_STATE" "$DEVENV_STATE/home"

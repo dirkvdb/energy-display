@@ -21,7 +21,7 @@ The host simulator tests against the same deterministic dashboard fixture used b
 
 The serial console unconditionally logs display startup, heap usage, Wi-Fi connection and reconnect state, the DHCP address, NTP synchronization, MQTT connection/subscription state, and payload rejection details. A TIMG0 hardware watchdog resets the system if the Embassy executor fails to feed it for 10 seconds; normal operation feeds it once per second. Warning and error `log` records are also sent asynchronously as structured JSON Lines to Victoria Logs at `192.168.1.13:9428`. If that server is unavailable, serial logging continues and the one-record forwarding queue drops excess records rather than blocking firmware tasks. Panics are checksummed into the dedicated `panic` flash partition before a software reset. On the next boot, the recovered message is queued as a structured error and retained in flash until Victoria Logs accepts it.
 
-Application code performs no heap allocation after boot: renderer glyphs are generated at build time and embedded as static 1-bit bitmaps, while MQTT, HTTP logging, OTA, SNTP, Embassy sockets, channels, strings, and the display framebuffer use fixed-capacity or static storage. The former 165 KiB runtime font heap and the logger's lazy boxed future/buffer have been removed. A guarded Rust global allocator is restricted before long-lived tasks start: small allocations up to 1 KiB remain available for `esp-rtos` timer and synchronization bookkeeping, while larger allocations are rejected and identified in serial and persisted panic messages. The only backing heap is a 64 KiB reclaimed-RAM region also required by Espressif's closed-source Wi-Fi driver. That driver cannot operate allocation-free: its C ABI bypasses the Rust per-allocation limit and always creates dynamic RX packet copies, while this ESP32-S3 binary is compiled for dynamic TX copies. Firmware bounds those vendor allocations to eight RX and eight TX packets, uses four static hardware RX buffers, and disables AMPDU reorder state. Connect/disconnect logs report driver-heap usage so reconnect tests can detect retained state.
+Rendering, MQTT packet storage, HTTP logging, OTA, SNTP, Embassy sockets, channels, and the display framebuffer use fixed-capacity or static storage. A guarded Rust global allocator is restricted before long-lived tasks start: small allocations up to 1 KiB remain available for `esp-rtos` bookkeeping and the TLS broker hostname, while larger Rust allocations are rejected and identified in serial and persisted panic messages. MbedTLS and Espressif's closed-source Wi-Fi driver use the C allocator backed by a shared 96 KiB internal-RAM heap, including 64 KiB reclaimed from the bootloader. Firmware bounds vendor packet allocations to eight RX and eight TX packets, uses four static hardware RX buffers, and disables AMPDU reorder state. Connect/disconnect logs report shared heap usage so reconnect tests can detect retained state.
 
 ## Development environment
 
@@ -39,7 +39,7 @@ secretspec set --provider keyring MQTT_PASSWORD
 
 Each command prompts for its value. `devenv` resolves the `default` Secretspec profile and exports the values while compiling. The firmware uses `env!`, so all three credentials are embedded in the flashed binary; anyone able to read the firmware image may recover them. They are never printed by the firmware.
 
-The non-secret MQTT defaults in `firmware/src/config.rs` preserve the existing deployment contract: broker `192.168.1.13:1883`, username `iot`, client ID `energydisplay`, MQTT v5, and a 180-second keepalive. Port 1883 is unencrypted, so credentials and telemetry are exposed to observers on the local network.
+The non-secret MQTT defaults in `firmware/src/config.rs` use broker `mqtt.lan:8883`, username `iot`, client ID `energydisplay`, MQTT v5, and a 180-second keepalive. Firmware and simulator use MbedTLS and send `mqtt.lan` as SNI. Server certificate validation is deliberately disabled: traffic is encrypted, but the broker's identity is not verified. The TLS handshake completes before sending MQTT credentials.
 
 Enter the environment:
 
@@ -83,7 +83,7 @@ devenv shell
 just sim
 ```
 
-`just sim` asks for `sudo` to create `tap-energy`, gives the invoking user access to it, assigns the host gateway `192.168.69.1/24`, enables IPv4 forwarding, and installs narrowly scoped NAT/firewall rules allowing guest `192.168.69.2` to reach only MQTT at `192.168.1.13:1883`. Cargo and the SDL window run as the normal user. Closing the window or pressing Escape removes the TAP device and those firewall rules. The recipe leaves the system-wide `net.ipv4.ip_forward` setting enabled because it cannot safely know whether another service already depended on it.
+`just sim` asks for `sudo` to create `tap-energy`, gives the invoking user access to it, assigns the host gateway `192.168.69.1/24`, enables IPv4 forwarding, and installs narrowly scoped NAT/firewall rules allowing guest `192.168.69.2` to reach MQTT over TLS at `192.168.1.13:8883` and DNS at `192.168.1.13:53/udp` to resolve `mqtt.lan`. Cargo and the SDL window run as the normal user. Closing the window or pressing Escape removes the TAP device and those firewall rules. The recipe leaves the system-wide `net.ipv4.ip_forward` setting enabled because it cannot safely know whether another service already depended on it.
 
 `just render-perf` runs the shared renderer in Cargo's optimized bench profile. It reports cold and steady-state frame times together with pixel and `DrawTarget::draw_iter` call counts; set `RENDER_BENCH_SAMPLES` to override the default 50 steady-state frames.
 
@@ -116,7 +116,7 @@ Acceptance checks:
 
 1. The serial log starts with `energydisplay firmware starting; build_id=...`, matching the build ID printed by `just flash`, and reaches `display: empty dashboard rendered` without a panic.
 2. Wi-Fi reports `wifi: connected`, followed by `network: DHCP address ...`.
-3. MQTT reports a TCP connection, eight persistent live subscriptions, a retained daily-summary restore, and `mqtt: requested unsubscription from energy/dailysummary` before hourly publication is enabled.
+3. MQTT reports a TCP connection, `mqtt: TLS connected (certificate validation disabled)`, eight persistent live subscriptions, a retained daily-summary restore, and `mqtt: requested unsubscription from energy/dailysummary` before hourly publication is enabled.
 4. Published telemetry produces `display: dashboard updated` and appears in the corresponding dashboard fields; when the UTC hour changes, the current hourly summary is republished retained on `energy/dailysummary`.
 5. Disconnecting the access point produces Wi-Fi/network/MQTT failure logs while the last dashboard frame remains visible; restoring it reconnects and resubscribes.
 6. Repeating Wi-Fi disconnect/reconnect cycles returns `wifi: driver heap after disconnect` to a stable baseline and never reports an allocation failure.

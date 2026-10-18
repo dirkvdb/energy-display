@@ -1,5 +1,7 @@
 #![no_std]
 
+extern crate alloc;
+
 #[cfg(feature = "sim")]
 extern crate std;
 
@@ -13,8 +15,8 @@ use core::{
 #[cfg(target_arch = "xtensa")]
 struct BoundedPostBootAllocator;
 
-// This gates Rust's `GlobalAlloc` path only. The radio's C compatibility shims call
-// `esp_alloc::HEAP` directly, so bounded vendor packet allocations remain operational.
+// This gates Rust's `GlobalAlloc` path only. Wi-Fi and MbedTLS use the C
+// compatibility shims, which call `esp_alloc::HEAP` directly.
 #[cfg(target_arch = "xtensa")]
 #[global_allocator]
 static GLOBAL_ALLOCATOR: BoundedPostBootAllocator = BoundedPostBootAllocator;

@@ -17,6 +17,11 @@ embassy-net = { version = "0.9", features = ["auto-icmp-echo-reply", "dhcpv4", "
 embassy-sync = "0.8"
 embassy-time = "0.5"
 embedded-nal-async = "0.9"
+embedded-io-async = "0.7"
+mbedtls-rs = { version = "0.3", default-features = false, features = ["alg-rsa", "alg-rsa-pss", "alg-sha512", "kex-ecdhe-rsa", "ssl-out-content-len-4096", "use-gcc", "log"] }
+rand_chacha = { version = "0.10", default-features = false }
+rand_core = { version = "0.10", default-features = false }
+static_cell = "2.1"
 heapless = { version = "0.9", default-features = false }
 log = "0.4"
 serde = { version = "1.0", default-features = false, features = ["derive"] }
@@ -27,13 +32,15 @@ sntpc-net-embassy = { version = "0.11", default-features = false }
 sntpc-time-embassy = { version = "0.6", default-features = false }
 rust-mqtt = { version = "0.6", default-features = false, features = ["v5", "bump"] }
 
+[target.'cfg(not(target_arch = "xtensa"))'.dependencies]
+getrandom = "0.4"
+
 [target.'cfg(target_arch = "xtensa")'.dependencies]
 display-interface = "0.5"
 display-interface-spi = "0.5"
 embedded-hal = "1.0"
 embedded-hal-bus = "0.3"
 embassy-executor = "0.10"
-embedded-io-async = "0.7"
 reqwless = { version = "0.14", default-features = false }
 hmac = { version = "0.13", default-features = false }
 sha2 = { version = "0.11", default-features = false }
@@ -46,4 +53,3 @@ esp-radio = { git = "https://github.com/esp-rs/esp-hal.git", tag = "esp-hal-v1.2
 esp-rtos = { git = "https://github.com/esp-rs/esp-hal.git", tag = "esp-hal-v1.2.0", features = ["esp32s3", "embassy", "esp-radio"] }
 esp-storage = { git = "https://github.com/esp-rs/esp-hal.git", tag = "esp-hal-v1.2.0", features = ["esp32s3"] }
 st7305 = { version = "0.1", features = ["async", "graphics"] }
-static_cell = "2.1"

@@ -1,3 +1,4 @@
+use alloc::ffi::CString;
 use core::{fmt::Write as _, num::NonZero};
 
 use dashboard_core::{
@@ -13,6 +14,9 @@ use embassy_sync::{
 use embassy_time::{Duration, Instant, Ticker, Timer, with_timeout};
 use embedded_nal_async::{AddrType, Dns};
 use jiff::tz::TimeZone;
+use mbedtls_rs::{AuthMode, ClientSessionConfig, Session as TlsSession, SessionConfig, Tls};
+use rand_chacha::ChaCha20Rng;
+use rand_core::SeedableRng;
 use rust_mqtt::{
     Bytes,
     buffer::BumpBuffer,
@@ -29,6 +33,7 @@ use rust_mqtt::{
     types::{MqttBinary, MqttString, PacketIdentifier, TopicFilter, TopicName},
 };
 use serde::Serialize;
+use static_cell::StaticCell;
 
 use crate::config;
 
@@ -39,6 +44,7 @@ macro_rules! mqtt_log {
 }
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
 const SOCKET_TIMEOUT: Duration = Duration::from_secs(120);
 const RECONNECT_DELAY: Duration = Duration::from_secs(10);
 const PING_INTERVAL: Duration = Duration::from_secs(90);
@@ -116,7 +122,7 @@ impl Buffers {
 type MqttClient<'a> = Client<
     'static,
     'a,
-    TcpSocket<'a>,
+    TlsSession<'a, TcpSocket<'a>>,
     BumpBuffer<'a>,
     MAX_SUBSCRIBES,
     RECEIVE_MAXIMUM,
@@ -134,7 +140,27 @@ type MqttSession = Session<
     MAX_OUTGOING_TOPIC_ALIASES,
 >;
 
+fn tls_rng() -> ChaCha20Rng {
+    let mut seed = [0; 32];
+    // Wi-Fi is active before this is called, supplying entropy to the hardware RNG.
+    #[cfg(target_arch = "xtensa")]
+    esp_hal::rng::Rng::new().read(&mut seed);
+    #[cfg(not(target_arch = "xtensa"))]
+    getrandom::fill(&mut seed).expect("failed to seed TLS RNG");
+    ChaCha20Rng::from_seed(seed)
+}
+
 pub async fn run(stack: Stack<'static>, buffers: &'static mut Buffers) {
+    static RNG: StaticCell<ChaCha20Rng> = StaticCell::new();
+
+    stack.wait_config_up().await;
+    let tls = Tls::new(RNG.init(tls_rng())).expect("failed to initialize TLS");
+    let broker_name = CString::new(config::MQTT_BROKER_HOST).expect("valid MQTT broker hostname");
+    let tls_config = SessionConfig::Client(ClientSessionConfig {
+        server_name: Some(&broker_name),
+        auth_mode: AuthMode::None,
+        ..ClientSessionConfig::new()
+    });
     let mut session = MqttSession::default();
     let mut last_summary_update = None;
 
@@ -206,6 +232,26 @@ pub async fn run(stack: Stack<'static>, buffers: &'static mut Buffers) {
             }
         }
 
+        let connect_tls = async {
+            let mut session = TlsSession::new(tls.reference(), socket, &tls_config)?;
+            session.connect().await?;
+            Ok::<_, mbedtls_rs::SessionError>(session)
+        };
+        let tls_session = match with_timeout(TLS_HANDSHAKE_TIMEOUT, connect_tls).await {
+            Ok(Ok(session)) => session,
+            Ok(Err(error)) => {
+                log::warn!("mqtt: TLS handshake failed: {:?}", error);
+                Timer::after(RECONNECT_DELAY).await;
+                continue;
+            }
+            Err(_) => {
+                log::warn!("mqtt: TLS handshake timed out");
+                Timer::after(RECONNECT_DELAY).await;
+                continue;
+            }
+        };
+        mqtt_log!("mqtt: TLS connected (certificate validation disabled)");
+
         let connect_options = ConnectOptions::new()
             .session_expiry_interval(SessionExpiryInterval::NeverEnd)
             .keep_alive(KeepAlive::Seconds(
@@ -223,7 +269,7 @@ pub async fn run(stack: Stack<'static>, buffers: &'static mut Buffers) {
         let session_present = match with_timeout(
             CONNECT_TIMEOUT,
             client.connect(
-                socket,
+                tls_session,
                 &connect_options,
                 Some(MqttString::from_str_unchecked(config::MQTT_CLIENT_ID)),
             ),
