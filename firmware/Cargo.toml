@@ -18,7 +18,7 @@ embassy-sync = "0.9"
 embassy-time = "0.5"
 embedded-nal-async = "0.9"
 embedded-io-async = "0.7"
-mbedtls-rs = { version = "0.3", default-features = false, features = ["alg-rsa", "alg-rsa-pss", "alg-sha512", "kex-ecdhe-rsa", "ssl-out-content-len-4096", "use-gcc", "log"] }
+mbedtls-rs = { version = "0.4", default-features = false, features = ["alg-rsa", "alg-rsa-pss", "alg-sha512", "kex-ecdhe-rsa", "ssl-out-content-len-4096", "tls-sni", "use-gcc", "log"] }
 rand_chacha = { version = "0.10", default-features = false }
 rand_core = { version = "0.10", default-features = false }
 static_cell = "2.1"
