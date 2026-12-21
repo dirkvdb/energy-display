@@ -17,8 +17,8 @@ pub const BOOT_BUTTON_GPIO: u8 = 0;
 pub const KEY_BUTTON_GPIO: u8 = 18;
 
 /// Reclaimed internal RAM shared by the Wi-Fi driver and MbedTLS.
-pub const RADIO_HEAP_SIZE: usize = 64 * 1024;
+pub const RADIO_HEAP_SIZE: usize = 54 * 1024;
 /// Additional internal heap capacity for TLS record and handshake state.
-pub const TLS_HEAP_SIZE: usize = 32 * 1024;
+pub const TLS_HEAP_SIZE: usize = 42 * 1024;
 
 pub const HEARTBEAT_INTERVAL_SECS: u64 = 5;

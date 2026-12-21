@@ -73,11 +73,13 @@ mod hardware {
         sync::atomic::{AtomicBool, Ordering},
     };
 
-    use esp_bootloader_esp_idf::partitions::{self, PARTITION_TABLE_MAX_LEN};
-    use esp_storage::{Flash, FlashStorage, FlashStorageError};
+    use esp_bootloader_esp_idf::partitions::{self, PARTITION_TABLE_MAX_LEN, PartitionEntry};
+    use esp_hal::{Blocking, flash, peripherals::FLASH};
 
     use super::record::{AlignedRecord, PanicMessage, decode, encode};
     use crate::{MAX_POST_BOOT_RUST_ALLOCATION_SIZE, rejected_allocation_size};
+
+    type Flash = flash::Flash<'static, Blocking>;
 
     const PARTITION_LABEL: &str = "panic";
 
@@ -86,7 +88,8 @@ mod hardware {
         PartitionTable(partitions::Error),
         MissingPartition,
         InvalidPartition,
-        Flash(FlashStorageError),
+        FlashConfig(flash::ConfigError),
+        Flash(partitions::Error),
         AlreadyInitialized,
     }
 
@@ -94,7 +97,7 @@ mod hardware {
     pub enum StorageError {
         Unavailable,
         Busy,
-        Flash(FlashStorageError),
+        Flash(partitions::Error),
     }
 
     #[derive(Debug)]
@@ -105,8 +108,8 @@ mod hardware {
     }
 
     struct PanicFlash {
-        storage: FlashStorage<'static>,
-        offset: u32,
+        storage: Flash,
+        partition: PartitionEntry,
     }
 
     struct PanicFlashCell(UnsafeCell<Option<PanicFlash>>);
@@ -130,8 +133,9 @@ mod hardware {
         }
     }
 
-    pub fn initialize(flash: Flash<'static>) -> Result<Option<PanicMessage>, InitializeError> {
-        let mut storage = FlashStorage::new(flash).multicore_auto_park();
+    pub fn initialize(flash: FLASH<'static>) -> Result<Option<PanicMessage>, InitializeError> {
+        let mut storage =
+            Flash::new(flash, flash::Config::default()).map_err(InitializeError::FlashConfig)?;
         let mut table_buffer = PartitionTableBuffer([0; PARTITION_TABLE_MAX_LEN]);
         let table = partitions::read_partition_table(&mut storage, &mut table_buffer.0)
             .map_err(InitializeError::PartitionTable)?;
@@ -140,17 +144,14 @@ mod hardware {
             .find(|entry| entry.label_as_str() == PARTITION_LABEL)
             .ok_or(InitializeError::MissingPartition)?;
 
-        if partition.offset() % FlashStorage::SECTOR_SIZE != 0
-            || partition.len() < FlashStorage::SECTOR_SIZE
+        if partition.offset() % Flash::SECTOR_SIZE != 0
+            || partition.len() < Flash::SECTOR_SIZE
             || partition.is_read_only()
         {
             return Err(InitializeError::InvalidPartition);
         }
 
-        install(PanicFlash {
-            storage,
-            offset: partition.offset(),
-        })?;
+        install(PanicFlash { storage, partition })?;
         read_pending().map_err(|error| match error {
             StorageError::Flash(error) => InitializeError::Flash(error),
             StorageError::Unavailable | StorageError::Busy => InitializeError::AlreadyInitialized,
@@ -160,8 +161,9 @@ mod hardware {
     pub fn clear() -> Result<(), StorageError> {
         with_flash(|flash| {
             flash
-                .storage
-                .erase(flash.offset, flash.offset + FlashStorage::SECTOR_SIZE)
+                .partition
+                .as_flash_region(&mut flash.storage)?
+                .erase(0, Flash::SECTOR_SIZE)
         })
     }
 
@@ -179,7 +181,10 @@ mod hardware {
     fn read_pending() -> Result<Option<PanicMessage>, StorageError> {
         with_flash(|flash| {
             let mut record = AlignedRecord::erased();
-            flash.storage.read_nor(flash.offset, &mut record.0)?;
+            flash
+                .partition
+                .as_flash_region(&mut flash.storage)?
+                .read(0, &mut record.0)?;
             Ok(decode(&record))
         })
     }
@@ -196,10 +201,9 @@ mod hardware {
         }
         let record = encode(&message);
         with_flash(|flash| {
-            flash
-                .storage
-                .erase(flash.offset, flash.offset + FlashStorage::SECTOR_SIZE)?;
-            flash.storage.write_nor(flash.offset, &record.0)
+            let mut region = flash.partition.as_flash_region(&mut flash.storage)?;
+            region.erase(0, Flash::SECTOR_SIZE)?;
+            region.write(0, &record.0)
         })
     }
 
@@ -211,7 +215,7 @@ mod hardware {
     }
 
     fn with_flash<R>(
-        operation: impl FnOnce(&mut PanicFlash) -> Result<R, FlashStorageError>,
+        operation: impl FnOnce(&mut PanicFlash) -> Result<R, partitions::Error>,
     ) -> Result<R, StorageError> {
         let _guard = acquire_flash()?;
         // SAFETY: `FLASH_BUSY` grants exclusive mutable access to the cell.
@@ -222,7 +226,7 @@ mod hardware {
     }
 
     pub(crate) fn with_storage<R, E>(
-        operation: impl FnOnce(&mut FlashStorage<'static>) -> Result<R, E>,
+        operation: impl FnOnce(&mut Flash) -> Result<R, E>,
     ) -> Result<R, FlashAccessError<E>> {
         let _guard = acquire_flash().map_err(|error| match error {
             StorageError::Busy => FlashAccessError::Busy,

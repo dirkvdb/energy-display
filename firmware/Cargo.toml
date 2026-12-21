@@ -2,7 +2,7 @@
 name = "energydisplay-firmware"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.100"
 publish = false
 
 [features]
@@ -44,12 +44,12 @@ embassy-executor = "0.10"
 reqwless = { version = "0.14", default-features = false }
 hmac = { version = "0.13", default-features = false }
 sha2 = { version = "0.11", default-features = false }
-esp-alloc = { git = "https://github.com/esp-rs/esp-hal.git", tag = "esp-hal-v1.2.0", default-features = false, features = ["esp32s3", "compat", "internal-heap-stats"] }
+esp-alloc = { version = "0.12", default-features = false, features = ["esp32s3", "compat", "internal-heap-stats"] }
 esp-backtrace = { version = "0.20", features = ["esp32s3", "println"] }
-esp-bootloader-esp-idf = { git = "https://github.com/esp-rs/esp-hal.git", tag = "esp-hal-v1.2.0", features = ["esp32s3"] }
-esp-hal = { git = "https://github.com/esp-rs/esp-hal.git", tag = "esp-hal-v1.2.0", features = ["esp32s3", "unstable"] }
+esp-bootloader-esp-idf = { version = "0.7", features = ["esp32s3", "unstable-hal"] }
+esp-hal = { version = "1.3", features = ["esp32s3", "unstable"] }
 esp-println = { version = "0.18", features = ["esp32s3"] }
-esp-radio = { git = "https://github.com/esp-rs/esp-hal.git", tag = "esp-hal-v1.2.0", default-features = false, features = ["esp32s3", "wifi", "esp-alloc", "unstable"] }
-esp-rtos = { git = "https://github.com/esp-rs/esp-hal.git", tag = "esp-hal-v1.2.0", features = ["esp32s3", "embassy", "esp-radio"] }
-esp-storage = { git = "https://github.com/esp-rs/esp-hal.git", tag = "esp-hal-v1.2.0", features = ["esp32s3"] }
+esp-radio = { version = "1.0.0-rc.0", default-features = false, features = ["esp32s3", "wifi", "esp-alloc", "unstable"] }
+esp-rtos = { version = "0.5", features = ["esp32s3", "embassy", "esp-radio"] }
+
 st7305 = { version = "0.1", features = ["async", "graphics"] }

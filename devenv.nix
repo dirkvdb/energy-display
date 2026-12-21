@@ -1,7 +1,7 @@
 { pkgs, config, ... }:
 
 let
-  espToolchainVersion = "1.97.0.0";
+  espToolchainVersion = "1.100.0.0";
   bitterVariableFont = ./assets/fonts/Bitter-wght.ttf;
   bitterBlackSubset =
     pkgs.runCommand "energy-display-bitter-black.ttf"
@@ -74,7 +74,9 @@ in
   env.ESPUP_TOOLCHAIN_VERSION = espToolchainVersion;
   env.BITTER_BLACK_FONT = bitterBlackSubset;
   env.MATERIAL_DESIGN_ICONS_FONT = materialDesignIconsSubset;
-  env."BINDGEN_EXTRA_CLANG_ARGS_${builtins.replaceStrings [ "-" ] [ "_" ] pkgs.stdenv.hostPlatform.config}" =
+  env."BINDGEN_EXTRA_CLANG_ARGS_${
+    builtins.replaceStrings [ "-" ] [ "_" ] pkgs.stdenv.hostPlatform.config
+  }" =
     "--target=${pkgs.stdenv.hostPlatform.config} -isystem ${pkgs.glibc.dev}/include";
   env.LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
     pkgs.SDL2
@@ -85,7 +87,7 @@ in
 
   enterShell = ''
     mkdir -p "$DEVENV_STATE" "$DEVENV_STATE/home"
-    if [ ! -f "$ESPUP_EXPORT_FILE" ] || ! HOME="$DEVENV_STATE/home" rustup run esp rustc --version 2>/dev/null | grep --fixed-strings --quiet "1.97.0"; then
+    if [ ! -f "$ESPUP_EXPORT_FILE" ] || ! HOME="$DEVENV_STATE/home" rustup run esp rustc --version 2>/dev/null | grep --fixed-strings --quiet "($ESPUP_TOOLCHAIN_VERSION)"; then
       HOME="$DEVENV_STATE/home" espup install \
         --targets esp32s3 \
         --toolchain-version "$ESPUP_TOOLCHAIN_VERSION" \

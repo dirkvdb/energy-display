@@ -5,9 +5,11 @@ use embassy_time::{Duration, Timer};
 use esp_bootloader_esp_idf::{
     ota::OtaImageState,
     ota_updater::OtaUpdater,
-    partitions::{self, AppPartitionSubType, Error as PartitionError, PartitionType},
+    partitions::{
+        self, AppPartitionSubType, Error as PartitionError, PartitionEntry, PartitionType,
+    },
 };
-use esp_storage::{FlashStorage, FlashStorageError};
+use esp_hal::{Blocking, flash::Flash};
 use hmac::{Hmac, KeyInit, Mac};
 use log::{error, info, warn};
 use sha2::{Digest, Sha256};
@@ -60,13 +62,12 @@ enum UpdateError {
     DigestMismatch,
     FlashBusy,
     FlashUnavailable,
-    Flash(FlashStorageError),
+
     Partition(PartitionError),
 }
 
 struct Target {
-    offset: u32,
-    size: u32,
+    entry: PartitionEntry,
     subtype: AppPartitionSubType,
 }
 
@@ -168,7 +169,7 @@ async fn receive_update(
             return Err(UpdateError::InvalidImage);
         }
         Digest::update(&mut hasher, &flash_buffer.0[..chunk_len]);
-        write_chunk(target.offset + written, &flash_buffer.0[..chunk_len])?;
+        write_chunk(&target, written, &flash_buffer.0[..chunk_len])?;
         written += chunk_len as u32;
         if written % (256 * 1024) == 0 || written == image_size {
             info!("ota: received {} of {} bytes", written, image_size);
@@ -186,7 +187,7 @@ async fn receive_update(
 
 fn prepare_target(image_size: u32) -> Result<Target, UpdateError> {
     with_flash(|storage| {
-        if esp_storage::flash_encryption() {
+        if esp_hal::efuse::flash_encryption() {
             return Err(UpdateError::InvalidImage);
         }
 
@@ -200,7 +201,7 @@ fn prepare_target(image_size: u32) -> Result<Target, UpdateError> {
         if image_size > size {
             return Err(UpdateError::InvalidSize);
         }
-        let erase_end = image_size.next_multiple_of(FlashStorage::SECTOR_SIZE);
+        let erase_end = image_size.next_multiple_of(Flash::SECTOR_SIZE);
         region.erase(0, erase_end)?;
         drop(region);
         drop(updater);
@@ -210,17 +211,16 @@ fn prepare_target(image_size: u32) -> Result<Target, UpdateError> {
             .iter()
             .find(|entry| entry.partition_type() == PartitionType::App(subtype))
             .ok_or(UpdateError::InvalidImage)?;
-        Ok(Target {
-            offset: entry.offset(),
-            size,
-            subtype,
-        })
+        Ok(Target { entry, subtype })
     })
 }
 
-fn write_chunk(offset: u32, chunk: &[u8]) -> Result<(), UpdateError> {
+fn write_chunk(target: &Target, offset: u32, chunk: &[u8]) -> Result<(), UpdateError> {
     with_flash(|storage| {
-        storage.write_nor(offset, chunk)?;
+        target
+            .entry
+            .as_flash_region(storage)?
+            .write(offset, chunk)?;
         Ok(())
     })
 }
@@ -233,7 +233,7 @@ fn validate_and_activate(target: &Target) -> Result<(), UpdateError> {
             .iter()
             .find(|entry| entry.partition_type() == PartitionType::App(target.subtype))
             .ok_or(UpdateError::InvalidImage)?;
-        if entry.offset() != target.offset || entry.len() != target.size {
+        if entry.offset() != target.entry.offset() || entry.len() != target.entry.len() {
             return Err(UpdateError::InvalidImage);
         }
         entry.sha256(storage)?;
@@ -250,7 +250,7 @@ fn validate_and_activate(target: &Target) -> Result<(), UpdateError> {
 }
 
 fn with_flash<R>(
-    operation: impl FnOnce(&mut FlashStorage<'static>) -> Result<R, UpdateError>,
+    operation: impl FnOnce(&mut Flash<'static, Blocking>) -> Result<R, UpdateError>,
 ) -> Result<R, UpdateError> {
     panic_store::with_storage(operation).map_err(|error| match error {
         panic_store::FlashAccessError::Unavailable => UpdateError::FlashUnavailable,
@@ -284,11 +284,5 @@ async fn write_all(socket: &mut TcpSocket<'_>, mut bytes: &[u8]) -> Result<(), U
 impl From<PartitionError> for UpdateError {
     fn from(error: PartitionError) -> Self {
         Self::Partition(error)
-    }
-}
-
-impl From<FlashStorageError> for UpdateError {
-    fn from(error: FlashStorageError) -> Self {
-        Self::Flash(error)
     }
 }

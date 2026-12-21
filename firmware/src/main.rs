@@ -71,7 +71,7 @@ async fn main(spawner: Spawner) -> ! {
     watchdog.set_timeout(MwdtStage::Stage0, esp_hal::time::Duration::from_secs(10));
     watchdog.enable();
     info!("watchdog: hardware reset timeout=10s");
-    esp_rtos::start(timer_group.timer0, peripherals.FROM_CPU_INTR0);
+    esp_rtos::start(timer_group.timer0);
 
     let button_config = InputConfig::default().with_pull(Pull::Up);
     let boot_button = Input::new(peripherals.GPIO0, button_config);
