@@ -11,7 +11,7 @@ use reqwless::{
     request::{Method, RequestBuilder},
 };
 
-use crate::{logging, panic_store};
+use crate::{constants::VICTORIA_LOGS_HOST, logging, panic_store};
 
 const VICTORIA_LOGS_PORT: u16 = 9428;
 const VICTORIA_PATH: &str = "/insert/jsonline?_stream_fields=app_name,hostname,proc_id";
@@ -45,7 +45,7 @@ impl Buffers {
     pub fn initialize(&mut self) {
         write!(
             self.victoria_url,
-            "http://logs.lan:{}{VICTORIA_PATH}",
+            "http://{VICTORIA_LOGS_HOST}:{}{VICTORIA_PATH}",
             VICTORIA_LOGS_PORT
         )
         .expect("Victoria Logs URL exceeds capacity");

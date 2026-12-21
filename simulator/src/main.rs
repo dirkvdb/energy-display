@@ -53,7 +53,7 @@ async fn application_task(spawner: Spawner) {
         panic!("failed to open {TAP_NAME}; run `just simulator-tap-up`: {error}")
     });
     let mut dns_servers = Vec::new();
-    dns_servers.push(Ipv4Address::new(192, 168, 1, 13)).unwrap();
+    dns_servers.push(Ipv4Address::new(192, 168, 1, 1)).unwrap();
     let config = Config::ipv4_static(StaticConfigV4 {
         address: Ipv4Cidr::new(Ipv4Address::new(192, 168, 69, 2), 24),
         dns_servers,

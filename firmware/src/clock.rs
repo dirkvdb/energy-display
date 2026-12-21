@@ -3,16 +3,18 @@ use core::{cell::RefCell, fmt, net::SocketAddr};
 use dashboard_core::LocalDateTime;
 use embassy_net::{
     Stack,
+    dns::{DnsSocket, Error as DnsError},
     udp::{BindError, PacketMetadata, UdpSocket},
 };
 use embassy_sync::blocking_mutex::{Mutex, raw::CriticalSectionRawMutex};
 use embassy_time::{Duration, Instant, Timer, with_timeout};
+use embedded_nal_async::{AddrType, Dns};
 use jiff::{Timestamp, tz::TimeZone};
 use sntpc::{NtpContext, NtpResult, fraction_to_nanoseconds, get_time};
 use sntpc_net_embassy::UdpSocketWrapper;
 use sntpc_time_embassy::EmbassyTimestampGenerator;
 
-use crate::config;
+use crate::constants::NTP_SERVER_HOST;
 const NTP_PORT: u16 = 123;
 const NTP_PACKET_SIZE: usize = 48;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -38,6 +40,8 @@ struct Anchor {
 
 #[derive(Debug)]
 enum Error {
+    Dns(DnsError),
+    DnsTimeout,
     Bind(BindError),
     RequestTimeout,
     Sntp(sntpc::Error),
@@ -47,6 +51,11 @@ enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Dns(error) => write!(
+                formatter,
+                "DNS lookup for {NTP_SERVER_HOST} failed: {error:?}"
+            ),
+            Self::DnsTimeout => write!(formatter, "DNS lookup for {NTP_SERVER_HOST} timed out"),
             Self::Bind(error) => write!(formatter, "UDP bind error: {error:?}"),
             Self::RequestTimeout => formatter.write_str("request timed out"),
             Self::Sntp(error) => write!(formatter, "SNTP error: {error:?}"),
@@ -79,9 +88,7 @@ pub fn utc_now() -> Option<Timestamp> {
 pub async fn run(stack: Stack<'static>) -> ! {
     clock_log!(
         info,
-        "NTP client configured for {}:{}",
-        config::NTP_SERVER_ADDRESS,
-        NTP_PORT
+        "NTP client configured for {NTP_SERVER_HOST}:{NTP_PORT}"
     );
 
     loop {
@@ -111,6 +118,15 @@ pub async fn run(stack: Stack<'static>) -> ! {
 }
 
 async fn request_time(stack: Stack<'static>) -> Result<(NtpResult, Instant), Error> {
+    let dns = DnsSocket::new(stack);
+    let address = with_timeout(
+        REQUEST_TIMEOUT,
+        dns.get_host_by_name(NTP_SERVER_HOST, AddrType::IPv4),
+    )
+    .await
+    .map_err(|_| Error::DnsTimeout)?
+    .map_err(Error::Dns)?;
+
     let mut receive_metadata = [PacketMetadata::EMPTY; 1];
     let mut receive_buffer = [0; NTP_PACKET_SIZE];
     let mut transmit_metadata = [PacketMetadata::EMPTY; 1];
@@ -125,7 +141,7 @@ async fn request_time(stack: Stack<'static>) -> Result<(NtpResult, Instant), Err
     socket.bind(0).map_err(Error::Bind)?;
 
     let socket = UdpSocketWrapper::new(socket);
-    let server = SocketAddr::from((config::NTP_SERVER_ADDRESS, NTP_PORT));
+    let server = SocketAddr::new(address, NTP_PORT);
     let context = NtpContext::new(EmbassyTimestampGenerator::default());
     match with_timeout(REQUEST_TIMEOUT, get_time(server, &socket, context)).await {
         // Capture the anchor before conversion/logging, and drop the socket before sleeping.

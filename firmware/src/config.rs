@@ -1,14 +1,10 @@
-use core::net::Ipv4Addr;
+pub use crate::constants::{MQTT_BROKER_HOST, MQTT_PORT};
 
 pub const WIFI_SSID: &str = env!("WIFI_SSID");
 pub const WIFI_PASSWORD: &str = env!("WIFI_PASSWORD");
 pub const OTA_PASSWORD: &str = env!("MQTT_PASSWORD");
 pub const OTA_PORT: u16 = 3232;
 
-pub const NTP_SERVER_ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 168, 1, 1);
-
-pub const MQTT_BROKER_HOST: &str = "mqtt.lan";
-pub const MQTT_PORT: u16 = 8883;
 #[cfg(not(feature = "sim"))]
 pub const MQTT_CLIENT_ID: &str = "energydisplay";
 #[cfg(feature = "sim")]

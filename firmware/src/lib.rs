@@ -101,6 +101,7 @@ fn rust_allocation_allowed(size: usize) -> bool {
 pub mod board;
 pub mod clock;
 pub mod config;
+pub mod constants;
 pub mod display;
 pub mod logging;
 pub mod panic_store;

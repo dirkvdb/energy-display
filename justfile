@@ -3,9 +3,10 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 esp_target := "xtensa-esp32s3-none-elf"
 simulator_tap := "tap-energy"
 simulator_subnet := "192.168.69.0/24"
-simulator_host_address := "192.168.69.1/24"
-mqtt_broker := "192.168.1.13"
-mqtt_port := "8883"
+simulator_gateway := "192.168.69.1/24"
+simulator_mqtt := "192.168.1.13"
+simulator_dns := "192.168.1.1"
+simulator_mqtt_port := "8883"
 
 firmware-lock:
     cargo generate-lockfile
@@ -42,22 +43,44 @@ firmware-validate: firmware-fmt firmware-check
 monitor:
     espflash monitor --chip esp32s3 --skip-update-check
 
+
 simulator-tap-up:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    subnet={{simulator_subnet}}
+    mqtt={{simulator_mqtt}}
+    dns={{simulator_dns}}
+    mqtt_port={{simulator_mqtt_port}}
     sudo ip link delete {{simulator_tap}} 2>/dev/null || true
     sudo ip tuntap add dev {{simulator_tap}} mode tap user "$USER"
-    sudo ip addr replace {{simulator_host_address}} dev {{simulator_tap}}
+    sudo ip addr replace {{simulator_gateway}} dev {{simulator_tap}}
     sudo ip link set {{simulator_tap}} up
     sudo sysctl -w net.ipv4.ip_forward=1
-    sudo iptables -t nat -C POSTROUTING -s {{simulator_subnet}} -d {{mqtt_broker}}/32 -j MASQUERADE 2>/dev/null || sudo iptables -t nat -A POSTROUTING -s {{simulator_subnet}} -d {{mqtt_broker}}/32 -j MASQUERADE
-    sudo iptables -C FORWARD -i {{simulator_tap}} -s {{simulator_subnet}} -d {{mqtt_broker}}/32 -p tcp --dport {{mqtt_port}} -j ACCEPT 2>/dev/null || sudo iptables -A FORWARD -i {{simulator_tap}} -s {{simulator_subnet}} -d {{mqtt_broker}}/32 -p tcp --dport {{mqtt_port}} -j ACCEPT
-    sudo iptables -C FORWARD -i {{simulator_tap}} -s {{simulator_subnet}} -d {{mqtt_broker}}/32 -p udp --dport 53 -j ACCEPT 2>/dev/null || sudo iptables -A FORWARD -i {{simulator_tap}} -s {{simulator_subnet}} -d {{mqtt_broker}}/32 -p udp --dport 53 -j ACCEPT
-    sudo iptables -C FORWARD -o {{simulator_tap}} -d {{simulator_subnet}} -s {{mqtt_broker}}/32 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || sudo iptables -A FORWARD -o {{simulator_tap}} -d {{simulator_subnet}} -s {{mqtt_broker}}/32 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+    add_rule() {
+        local table="$1" chain="$2"
+        shift 2
+        sudo iptables -t "$table" -C "$chain" "$@" 2>/dev/null || sudo iptables -t "$table" -A "$chain" "$@"
+    }
+    for endpoint in "$mqtt" "$dns"; do
+        add_rule nat POSTROUTING -s "$subnet" -d "$endpoint/32" -j MASQUERADE
+        add_rule filter FORWARD -o {{simulator_tap}} -d "$subnet" -s "$endpoint/32" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+    done
+    add_rule filter FORWARD -i {{simulator_tap}} -s "$subnet" -d "$mqtt/32" -p tcp --dport "$mqtt_port" -j ACCEPT
+    add_rule filter FORWARD -i {{simulator_tap}} -s "$subnet" -d "$dns/32" -p udp --dport 53 -j ACCEPT
 
 simulator-tap-down:
-    sudo iptables -D FORWARD -o {{simulator_tap}} -d {{simulator_subnet}} -s {{mqtt_broker}}/32 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || true
-    sudo iptables -D FORWARD -i {{simulator_tap}} -s {{simulator_subnet}} -d {{mqtt_broker}}/32 -p udp --dport 53 -j ACCEPT 2>/dev/null || true
-    sudo iptables -D FORWARD -i {{simulator_tap}} -s {{simulator_subnet}} -d {{mqtt_broker}}/32 -p tcp --dport {{mqtt_port}} -j ACCEPT 2>/dev/null || true
-    sudo iptables -t nat -D POSTROUTING -s {{simulator_subnet}} -d {{mqtt_broker}}/32 -j MASQUERADE 2>/dev/null || true
+    #!/usr/bin/env bash
+    set -euo pipefail
+    subnet={{simulator_subnet}}
+    mqtt={{simulator_mqtt}}
+    dns={{simulator_dns}}
+    mqtt_port={{simulator_mqtt_port}}
+    sudo iptables -D FORWARD -i {{simulator_tap}} -s "$subnet" -d "$dns/32" -p udp --dport 53 -j ACCEPT 2>/dev/null || true
+    sudo iptables -D FORWARD -i {{simulator_tap}} -s "$subnet" -d "$mqtt/32" -p tcp --dport "$mqtt_port" -j ACCEPT 2>/dev/null || true
+    for endpoint in "$mqtt" "$dns"; do
+        sudo iptables -D FORWARD -o {{simulator_tap}} -d "$subnet" -s "$endpoint/32" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || true
+        sudo iptables -t nat -D POSTROUTING -s "$subnet" -d "$endpoint/32" -j MASQUERADE 2>/dev/null || true
+    done
     sudo ip link delete {{simulator_tap}} 2>/dev/null || true
 
 simulator-run:
