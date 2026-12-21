@@ -7,14 +7,14 @@ publish = false
 
 [features]
 debug = []
-sim = []
+sim = ["jiff/std"]
 
 [dependencies]
 dashboard-core = { path = "../crates/dashboard-core" }
 embedded-graphics = "0.8"
 embassy-futures = "0.1"
 embassy-net = { version = "0.9", features = ["auto-icmp-echo-reply", "dhcpv4", "dns", "medium-ethernet", "tcp", "udp"] }
-embassy-sync = "0.8"
+embassy-sync = "0.9"
 embassy-time = "0.5"
 embedded-nal-async = "0.9"
 embedded-io-async = "0.7"
@@ -25,8 +25,8 @@ static_cell = "2.1"
 heapless = { version = "0.9", default-features = false }
 log = "0.4"
 serde = { version = "1.0", default-features = false, features = ["derive"] }
-serde-json-core = "0.6"
-jiff = { version = "0.2", default-features = false, features = ["static"] }
+serde-json-core = "0.7"
+jiff = { version = "1.1", default-features = false, features = ["static"] }
 sntpc = { version = "0.11", default-features = false }
 sntpc-net-embassy = { version = "0.11", default-features = false }
 sntpc-time-embassy = { version = "0.6", default-features = false }

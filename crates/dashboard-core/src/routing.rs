@@ -94,7 +94,7 @@ fn decode_summary(payload: &[u8]) -> Result<Update, DecodeError> {
         .parse()
         .map_err(|_| DecodeError::InvalidPayload)?;
     Ok(Update::DailySummary(DailySummary {
-        date: timestamp.to_zoned(TimeZone::UTC).date(),
+        date: timestamp.to_zoned_datetime(TimeZone::UTC).date(),
         solar_production: summary.solar_production,
         grid_import: summary.grid_import,
         grid_export: summary.grid_export,

@@ -190,7 +190,7 @@ fn local_datetime(timestamp: Timestamp) -> Option<LocalDateTime> {
     if !valid_timestamp(timestamp) {
         return None;
     }
-    let local = timestamp.to_zoned(TIME_ZONE.clone());
+    let local = timestamp.to_zoned_datetime(TIME_ZONE.clone());
     Some(LocalDateTime::new(
         i32::from(local.year()),
         local.month() as u8,

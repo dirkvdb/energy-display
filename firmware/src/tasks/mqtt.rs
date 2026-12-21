@@ -592,8 +592,8 @@ async fn publish_ovenplaat_dimmer_toggle<'a>(
 }
 
 fn same_utc_hour(left: jiff::Timestamp, right: jiff::Timestamp) -> bool {
-    let left = left.to_zoned(TimeZone::UTC);
-    let right = right.to_zoned(TimeZone::UTC);
+    let left = left.to_zoned_datetime(TimeZone::UTC);
+    let right = right.to_zoned_datetime(TimeZone::UTC);
     left.date() == right.date() && left.hour() == right.hour()
 }
 
