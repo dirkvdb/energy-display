@@ -29,7 +29,7 @@ firmware-build-debug:
 firmware-ota-image: firmware-build
     espflash save-image --chip esp32s3 --flash-size 16mb --partition-table firmware/partitions.csv --target-app-partition ota_0 target/{{esp_target}}/release/energydisplay-firmware target/{{esp_target}}/release/energydisplay-firmware.bin
 
-ota-push host="energydisplay.fritz.box": firmware-ota-image
+ota host="energydisplay.fritz.box": firmware-ota-image
     python3 tools/ota_push.py {{quote(host)}} target/{{esp_target}}/release/energydisplay-firmware.bin
 
 firmware-flash:
