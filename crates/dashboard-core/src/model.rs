@@ -8,8 +8,11 @@ pub struct TemperatureData {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 pub struct HeatpumpData {
+    #[serde(rename = "Indoor ambient temp. (R1T)")]
     pub indoor_temperature: f64,
+    #[serde(rename = "R1T-Outdoor air temp.")]
     pub outdoor_temperature: f64,
+    #[serde(rename = "DHW tank temp. (R5T)")]
     pub dhw_temperature: f64,
 }
 

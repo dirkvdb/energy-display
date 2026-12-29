@@ -134,18 +134,36 @@ mod tests {
     }
 
     #[test]
-    fn decodes_all_live_payload_kinds() {
+    fn decodes_espaltherma_v2_temperatures() {
+        let payload = br#"{
+            "Indoor ambient temp. (R1T)":21.5,
+            "R1T-Outdoor air temp.":-2.5,
+            "DHW tank temp. (R5T)":48.0,
+            "WifiRSSI":"-60dBm"
+        }"#;
+        assert_eq!(
+            decode_update("espaltherma/ATTR", payload),
+            Ok(Update::Heatpump(HeatpumpData {
+                indoor_temperature: 21.5,
+                outdoor_temperature: -2.5,
+                dhw_temperature: 48.0,
+            }))
+        );
+    }
+
+    #[test]
+    fn rejects_legacy_espaltherma_temperatures() {
         assert_eq!(
             decode_update(
                 HEATPUMP_DATA_TOPIC,
                 br#"{"indoor_temperature":21.5,"outdoor_temperature":12.25,"dhw_temperature":48.0,"extra":true}"#,
             ),
-            Ok(Update::Heatpump(HeatpumpData {
-                indoor_temperature: 21.5,
-                outdoor_temperature: 12.25,
-                dhw_temperature: 48.0,
-            }))
+            Err(DecodeError::InvalidPayload)
         );
+    }
+
+    #[test]
+    fn decodes_other_live_payload_kinds() {
         assert_eq!(
             decode_update(
                 OUTDOOR_SENSOR_TOPIC,
